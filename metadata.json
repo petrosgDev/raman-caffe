@@ -1,0 +1,6 @@
+{
+  "name": "Raman Cafe",
+  "description": "A premium full-stack restaurant management platform for Raman Cafe at Debre Birhan, featuring authentic Ethiopian coffee house themes, Customer-side ordering, Reservations, and comprehensive Admin, Chef, Waiter, and Owner dashboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
