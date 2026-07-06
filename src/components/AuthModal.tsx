@@ -41,8 +41,15 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, theme }: Aut
         body: JSON.stringify(payload)
       });
 
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Authentication failed');
+      let data: any = null;
+      const contentType = response.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        data = await response.json();
+      }
+
+      if (!response.ok) {
+        throw new Error((data && data.error) || `Server error (${response.status}). Please check your server configuration.`);
+      }
 
       if (!isLogin) {
         setSuccessMsg('Account created successfully!');

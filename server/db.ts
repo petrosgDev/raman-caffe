@@ -457,7 +457,7 @@ export async function initDb() {
     return;
   }
 
-  console.log('🔄 Syncing server database cache with Google Cloud Firestore...');
+  console.log('🔄 Syncing server database cache with Google Cloud Firestore in parallel...');
 
   const collections = [
     { name: 'users', key: 'id', defaults: dbCache.users },
@@ -470,39 +470,41 @@ export async function initDb() {
     { name: 'auditLogs', key: 'id', defaults: dbCache.auditLogs }
   ];
 
-  for (const colInfo of collections) {
-    try {
-      const colRef = collection(firestoreDb, colInfo.name);
-      const snapshot = await getDocs(colRef);
-      
-      if (snapshot.empty) {
-        console.log(`🌱 Seeding Firestore collection "${colInfo.name}" with initial mock records...`);
-        const batch = writeBatch(firestoreDb);
-        for (const item of colInfo.defaults) {
-          const docId = String(colInfo.isNumKey ? item[colInfo.key] : item[colInfo.key]);
-          const docRef = doc(firestoreDb, colInfo.name, docId);
-          batch.set(docRef, item);
-        }
-        await batch.commit();
-        console.log(`✅ Seeding "${colInfo.name}" completed successfully.`);
-      } else {
-        const items: any[] = [];
-        snapshot.forEach(docSnapshot => {
-          items.push(docSnapshot.data());
-        });
+  await Promise.all(
+    collections.map(async (colInfo) => {
+      try {
+        const colRef = collection(firestoreDb, colInfo.name);
+        const snapshot = await getDocs(colRef);
         
-        // Populate local cache
-        (dbCache as any)[colInfo.name] = items;
-        console.log(`📈 Synced ${items.length} records for "${colInfo.name}" from Firestore.`);
+        if (snapshot.empty) {
+          console.log(`🌱 Seeding Firestore collection "${colInfo.name}" with initial mock records...`);
+          const batch = writeBatch(firestoreDb);
+          for (const item of colInfo.defaults) {
+            const docId = String(colInfo.isNumKey ? item[colInfo.key] : item[colInfo.key]);
+            const docRef = doc(firestoreDb, colInfo.name, docId);
+            batch.set(docRef, item);
+          }
+          await batch.commit();
+          console.log(`✅ Seeding "${colInfo.name}" completed successfully.`);
+        } else {
+          const items: any[] = [];
+          snapshot.forEach(docSnapshot => {
+            items.push(docSnapshot.data());
+          });
+          
+          // Populate local cache
+          (dbCache as any)[colInfo.name] = items;
+          console.log(`📈 Synced ${items.length} records for "${colInfo.name}" from Firestore.`);
+        }
+      } catch (err) {
+        console.error(`❌ Failed to synchronize Firestore collection "${colInfo.name}":`, err);
       }
-    } catch (err) {
-      console.error(`❌ Failed to synchronize Firestore collection "${colInfo.name}":`, err);
-    }
-  }
+    })
+  );
 
   // Write merged cache back to local file
   saveDb();
-  console.log('🎉 Firestore sync completed. Database state is unified.');
+  console.log('🎉 Firestore parallel sync completed. Database state is unified.');
 }
 
 export const db = {
