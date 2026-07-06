@@ -13,6 +13,7 @@ export interface User {
   isVerified: boolean;
   avatar?: string;
   joinedAt: string;
+  password?: string;
 }
 
 export interface MenuItem {

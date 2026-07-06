@@ -32,16 +32,35 @@ apiRouter.post('/auth/login', (req: Request, res: Response) => {
   const existingUser = db.users.getByEmail(email);
   
   if (existingUser) {
+    // If the user has a password in DB, check it
+    if (existingUser.password && existingUser.password !== password) {
+      res.status(401).json({ error: 'Incorrect password' });
+      return;
+    }
     logAction(existingUser.id, existingUser.name, existingUser.role, 'Login', `User logged in from web client.`);
     res.json({ user: existingUser, token: `mock-jwt-token-${existingUser.id}` });
     return;
   }
 
-  // Auto-provision user for seamless luxury experience if it's a special email
-  let role: UserRole = 'customer';
-  let name = email.split('@')[0];
-  name = name.charAt(0).toUpperCase() + name.slice(1);
+  res.status(401).json({ error: 'No account found with this email. Please register first.' });
+});
 
+apiRouter.post('/auth/register', (req: Request, res: Response) => {
+  const { email, password, name } = req.body;
+
+  if (!email || !password || !name) {
+    res.status(400).json({ error: 'Name, email, and password are required' });
+    return;
+  }
+
+  const existingUser = db.users.getByEmail(email);
+  if (existingUser) {
+    res.status(400).json({ error: 'An account with this email already exists.' });
+    return;
+  }
+
+  // Auto-assign roles based on email domain keywords
+  let role: UserRole = 'customer';
   if (email.includes('admin')) role = 'admin';
   else if (email.includes('chef')) role = 'chef';
   else if (email.includes('waiter')) role = 'waiter';
@@ -49,13 +68,14 @@ apiRouter.post('/auth/login', (req: Request, res: Response) => {
 
   const newUser = db.users.add({
     email,
-    name: name || 'Valued Guest',
+    name,
     role,
+    password,
     isVerified: true,
     avatar: `https://images.unsplash.com/photo-${role === 'customer' ? '1534528741775-53994a69daeb' : '1500648767791-00dcc994a43e'}?auto=format&fit=crop&q=80&w=150`
   });
 
-  logAction(newUser.id, newUser.name, newUser.role, 'Registration', `User registered & auto-verified.`);
+  logAction(newUser.id, newUser.name, newUser.role, 'Registration', `User registered.`);
   res.json({ user: newUser, token: `mock-jwt-token-${newUser.id}` });
 });
 
@@ -172,6 +192,22 @@ apiRouter.patch('/orders/:id/status', (req: Request, res: Response) => {
   }
 });
 
+apiRouter.patch('/orders/:id', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { updates, userId, userName, userRole } = req.body;
+  if (userRole !== 'admin') {
+    res.status(403).json({ error: 'Unauthorized' });
+    return;
+  }
+  const updated = db.orders.update(id, updates);
+  if (updated) {
+    logAction(userId, userName, userRole as UserRole, 'Update Order Details', `Admin modified details for order ${id}.`);
+    res.json(updated);
+  } else {
+    res.status(404).json({ error: 'Order not found' });
+  }
+});
+
 // --- RESERVATIONS ---
 apiRouter.get('/reservations', (req: Request, res: Response) => {
   res.json(db.reservations.getAll());
@@ -200,6 +236,22 @@ apiRouter.patch('/reservations/:id/status', (req: Request, res: Response) => {
   }
 });
 
+apiRouter.patch('/reservations/:id', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { updates, userId, userName, userRole } = req.body;
+  if (userRole !== 'admin') {
+    res.status(403).json({ error: 'Unauthorized' });
+    return;
+  }
+  const updated = db.reservations.update(id, updates);
+  if (updated) {
+    logAction(userId, userName, userRole as UserRole, 'Update Reservation details', `Modified reservation ${id} details.`);
+    res.json(updated);
+  } else {
+    res.status(404).json({ error: 'Reservation not found' });
+  }
+});
+
 // --- TABLES ---
 apiRouter.get('/tables', (req: Request, res: Response) => {
   res.json(db.tables.getAll());
@@ -207,10 +259,26 @@ apiRouter.get('/tables', (req: Request, res: Response) => {
 
 apiRouter.patch('/tables/:number', (req: Request, res: Response) => {
   const { number } = req.params;
-  const { status, currentOrderId, waiterName, userId, userName, userRole } = req.body;
-  const updated = db.tables.updateStatus(parseInt(number), status, currentOrderId, waiterName);
+  const { status, currentOrderId, waiterName, updates, userId, userName, userRole } = req.body;
+  
+  let updated;
+  if (updates) {
+    if (userRole !== 'admin') {
+      res.status(403).json({ error: 'Unauthorized' });
+      return;
+    }
+    updated = db.tables.update(parseInt(number), updates);
+    if (updated) {
+      logAction(userId, userName, userRole as UserRole, 'Update Table Details', `Table ${number} details updated.`);
+    }
+  } else {
+    updated = db.tables.updateStatus(parseInt(number), status, currentOrderId, waiterName);
+    if (updated) {
+      logAction(userId, userName, userRole as UserRole, 'Update Table Status', `Table ${number} set to ${status}.`);
+    }
+  }
+  
   if (updated) {
-    logAction(userId, userName, userRole as UserRole, 'Update Table Status', `Table ${number} set to ${status}.`);
     res.json(updated);
   } else {
     res.status(404).json({ error: 'Table not found' });

@@ -7,7 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ShieldAlert, Settings, Clipboard, LogIn, ChefHat, UserCheck, BarChart3, TrendingUp, Users,
-  Plus, Trash2, Calendar, FileText, ShoppingCart, RefreshCw, Send, CheckCircle2, Check, X, Bell
+  Plus, Trash2, Calendar, FileText, ShoppingCart, RefreshCw, Send, CheckCircle2, Check, X, Bell, Pencil
 } from 'lucide-react';
 import { User, MenuItem, Order, Reservation, DiningTable, AuditLog } from '../types';
 
@@ -56,6 +56,15 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
     'Umbrian Black Truffles express dispatch (2kg requested)'
   ]);
   const [newInvReq, setNewInvReq] = useState('');
+
+  // Editing states to support "make everything editable by admin"
+  const [editingDishId, setEditingDishId] = useState<string | null>(null);
+  const [editingResId, setEditingResId] = useState<string | null>(null);
+  const [editingResFields, setEditingResFields] = useState<Partial<Reservation>>({});
+  const [editingTableNumber, setEditingTableNumber] = useState<number | null>(null);
+  const [editingTableCapacity, setEditingTableCapacity] = useState<number>(4);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editingOrderFields, setEditingOrderFields] = useState<Partial<Order>>({});
 
   const [notif, setNotif] = useState('');
 
@@ -108,6 +117,40 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
   // --- ACTIONS ---
 
   // Admin Actions
+  const handleStartEditDish = (item: MenuItem) => {
+    setEditingDishId(item.id);
+    setNewDish({
+      name: item.name,
+      description: item.description,
+      price: item.price,
+      category: item.category,
+      image: item.image || 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&q=80&w=600',
+      prepTime: item.prepTime || 15,
+      calories: item.calories || 450,
+      ingredients: item.ingredients ? item.ingredients.join(', ') : 'Fresh, Premium',
+      allergens: item.allergens ? item.allergens.join(', ') : '',
+      isChefSpecial: item.isChefSpecial || false,
+      isPopular: item.isPopular || false
+    });
+  };
+
+  const handleCancelEditDish = () => {
+    setEditingDishId(null);
+    setNewDish({
+      name: '',
+      description: '',
+      price: 35,
+      category: 'Mains',
+      image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&q=80&w=600',
+      prepTime: 15,
+      calories: 450,
+      ingredients: 'Fresh, Premium',
+      allergens: '',
+      isChefSpecial: false,
+      isPopular: false
+    });
+  };
+
   const handleCreateDish = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -118,38 +161,140 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
         nutrition: { protein: '25g', carbs: '45g', fat: '18g' } // default macro nutrition
       };
 
-      const response = await fetch('/api/menu', {
-        method: 'POST',
+      if (editingDishId) {
+        // Edit Mode
+        const response = await fetch(`/api/menu/${editingDishId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            updates: formatted,
+            userId: user.id,
+            userName: user.name,
+            userRole: user.role
+          })
+        });
+        if (response.ok) {
+          showNotification(`Success: Updated '${newDish.name}' details.`);
+          handleCancelEditDish();
+          onRefreshMenu();
+          fetchDashboardData();
+        }
+      } else {
+        // Create Mode
+        const response = await fetch('/api/menu', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            item: formatted,
+            userId: user.id,
+            userName: user.name,
+            userRole: user.role
+          })
+        });
+
+        if (response.ok) {
+          showNotification(`Success: Placed '${newDish.name}' on Raman Cafe menu.`);
+          onRefreshMenu();
+          handleCancelEditDish();
+          fetchDashboardData();
+        }
+      }
+    } catch (e) {
+      console.error('Failed to save dish', e);
+    }
+  };
+
+  const handleStartEditRes = (res: Reservation) => {
+    setEditingResId(res.id);
+    setEditingResFields({
+      userName: res.userName,
+      tableNumber: res.tableNumber,
+      guestsCount: res.guestsCount,
+      date: res.date,
+      time: res.time,
+      status: res.status
+    });
+  };
+
+  const handleSaveReservationEdit = async (id: string) => {
+    try {
+      const response = await fetch(`/api/reservations/${id}`, {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          item: formatted,
+          updates: editingResFields,
           userId: user.id,
           userName: user.name,
           userRole: user.role
         })
       });
-
       if (response.ok) {
-        showNotification(`Success: Placed '${newDish.name}' on Raman Cafe menu.`);
-        onRefreshMenu();
-        // Reset form
-        setNewDish({
-          name: '',
-          description: '',
-          price: 35,
-          category: 'Mains',
-          image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&q=80&w=600',
-          prepTime: 15,
-          calories: 450,
-          ingredients: 'Fresh, Premium',
-          allergens: '',
-          isChefSpecial: false,
-          isPopular: false
-        });
+        showNotification('Reservation updated successfully.');
+        setEditingResId(null);
         fetchDashboardData();
       }
     } catch (e) {
-      console.error('Failed to create dish', e);
+      console.error('Failed to save reservation details', e);
+    }
+  };
+
+  const handleStartEditTable = (table: DiningTable) => {
+    setEditingTableNumber(table.number);
+    setEditingTableCapacity(table.capacity);
+  };
+
+  const handleSaveTableCapacity = async (tableNumber: number) => {
+    try {
+      const response = await fetch(`/api/tables/${tableNumber}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: { capacity: editingTableCapacity },
+          userId: user.id,
+          userName: user.name,
+          userRole: user.role
+        })
+      });
+      if (response.ok) {
+        showNotification(`Table ${tableNumber} capacity updated to ${editingTableCapacity}.`);
+        setEditingTableNumber(null);
+        fetchDashboardData();
+      }
+    } catch (e) {
+      console.error('Failed to update table capacity', e);
+    }
+  };
+
+  const handleStartEditOrder = (order: Order) => {
+    setEditingOrderId(order.id);
+    setEditingOrderFields({
+      tableNumber: order.tableNumber,
+      notes: order.notes,
+      total: order.total,
+      status: order.status,
+      paymentStatus: order.paymentStatus
+    });
+  };
+
+  const handleSaveOrderEdit = async (id: string) => {
+    try {
+      const response = await fetch(`/api/orders/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: editingOrderFields,
+          userId: user.id,
+          userName: user.name,
+          userRole: user.role
+        })
+      });
+      if (response.ok) {
+        showNotification('Order details updated successfully.');
+        setEditingOrderId(null);
+        fetchDashboardData();
+      }
+    } catch (e) {
+      console.error('Failed to save order details', e);
     }
   };
 
@@ -304,12 +449,26 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
         
         {/* Workspace Title & Role Indicator */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-6 border-b border-white/5">
-          <div className="space-y-1">
-            <span className="font-mono text-xs text-gold-500 uppercase tracking-widest font-semibold block">Raman Cafe Workspace Hub</span>
-            <h2 className="font-serif text-3xl font-light tracking-wide">
-              Welcome, <span className="font-semibold italic text-gold-500">{user.name}</span>
-            </h2>
-            <p className="text-xs text-slate-400">Authenticated Role: <span className="capitalize font-bold text-gold-500">{user.role}</span></p>
+          <div className="flex items-center gap-4">
+            <img
+              src="/src/assets/images/raman_cafe_logo_1783175745361.jpg"
+              alt="Raman Cafe Logo"
+              referrerPolicy="no-referrer"
+              className="w-14 h-14 rounded-full border border-gold-500/20 object-cover shadow-[0_0_15px_rgba(184,134,11,0.15)]"
+            />
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-mono text-xs text-gold-500 uppercase tracking-widest font-semibold block">Raman Cafe Workspace Hub</span>
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  Firestore Live
+                </span>
+              </div>
+              <h2 className="font-serif text-3xl font-light tracking-wide">
+                Welcome, <span className="font-semibold italic text-gold-500">{user.name}</span>
+              </h2>
+              <p className="text-xs text-slate-400">Authenticated Role: <span className="capitalize font-bold text-gold-500">{user.role}</span></p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -402,7 +561,9 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
               {/* Add menu item form */}
               <div className="lg:col-span-4 space-y-6">
                 <div className={`p-6 rounded-2xl border ${isDark ? 'bg-royal-card border-white/5' : 'bg-white border-slate-200 shadow-lg'}`}>
-                  <h3 className="font-serif text-lg font-semibold tracking-wide mb-4">Add Menu Creation</h3>
+                  <h3 className="font-serif text-lg font-semibold tracking-wide mb-4">
+                    {editingDishId ? 'Edit Menu Creation' : 'Add Menu Creation'}
+                  </h3>
                   <form onSubmit={handleCreateDish} className="space-y-3.5 text-xs">
                     <div>
                       <label className="text-slate-400 uppercase tracking-wider block font-semibold mb-1">Creation Name</label>
@@ -522,13 +683,24 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
                       </label>
                     </div>
 
-                    <button
-                      type="submit"
-                      className="w-full py-3 bg-gradient-to-r from-gold-600 to-gold-500 text-white font-semibold rounded-lg hover:from-gold-500 transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Plus size={15} />
-                      <span>Release Creation</span>
-                    </button>
+                    <div className="flex gap-2 pt-2">
+                      {editingDishId && (
+                        <button
+                          type="button"
+                          onClick={handleCancelEditDish}
+                          className="flex-1 py-3 bg-slate-500 hover:bg-slate-600 text-white font-semibold rounded-lg transition-all cursor-pointer text-center text-xs"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        className="flex-1 py-3 bg-gradient-to-r from-gold-600 to-gold-500 text-white font-semibold rounded-lg hover:from-gold-500 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs"
+                      >
+                        {editingDishId ? <Check size={14} /> : <Plus size={14} />}
+                        <span>{editingDishId ? 'Save Changes' : 'Release Creation'}</span>
+                      </button>
+                    </div>
                   </form>
                 </div>
               </div>
@@ -555,10 +727,18 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
                             <td className="py-2.5 font-medium">{item.name}</td>
                             <td className="py-2.5 opacity-80">{item.category}</td>
                             <td className="py-2.5 font-bold text-gold-500">{item.price} ETB</td>
-                            <td className="py-2.5 text-right">
+                            <td className="py-2.5 text-right space-x-1.5">
+                              <button
+                                onClick={() => handleStartEditDish(item)}
+                                className="p-1.5 text-gold-500 hover:bg-gold-500/10 rounded transition-colors cursor-pointer inline-flex items-center"
+                                title="Edit Dish Details"
+                              >
+                                <Pencil size={13} />
+                              </button>
                               <button
                                 onClick={() => handleDeleteDish(item.id)}
-                                className="p-1.5 text-red-500 hover:bg-red-500/10 rounded transition-colors cursor-pointer"
+                                className="p-1.5 text-red-500 hover:bg-red-500/10 rounded transition-colors cursor-pointer inline-flex items-center"
+                                title="Delete Dish"
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -578,43 +758,277 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
                       <thead>
                         <tr className="border-b border-white/5 opacity-60">
                           <th className="pb-2">Guest Name</th>
-                          <th className="pb-2">Table</th>
+                          <th className="pb-2">Table & Guests</th>
                           <th className="pb-2">Time</th>
                           <th className="pb-2">Status</th>
-                          <th className="pb-2 text-right">Update</th>
+                          <th className="pb-2 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
                         {reservations.map((res) => (
                           <tr key={res.id} className="hover:bg-white/5">
-                            <td className="py-2.5 font-semibold">{res.userName}</td>
-                            <td className="py-2.5 font-mono">T-{res.tableNumber}</td>
-                            <td className="py-2.5 opacity-85">{res.date} • {res.time}</td>
-                            <td className="py-2.5">
-                              <span className={`px-2 py-0.5 rounded text-[9px] font-mono capitalize ${
-                                res.status === 'confirmed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-500'
-                              }`}>
-                                {res.status}
-                              </span>
-                            </td>
-                            <td className="py-2.5 text-right space-x-1">
-                              {res.status === 'pending' && (
-                                <button
-                                  onClick={() => handleUpdateReservationStatus(res.id, 'confirmed')}
-                                  className="p-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded transition-all cursor-pointer"
-                                  title="Approve Placement"
-                                >
-                                  <Check size={12} />
-                                </button>
-                              )}
-                              <button
-                                onClick={() => handleUpdateReservationStatus(res.id, 'cancelled')}
-                                className="p-1 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded transition-all cursor-pointer"
-                                title="Cancel reservation"
-                              >
-                                <X size={12} />
-                              </button>
-                            </td>
+                            {editingResId === res.id ? (
+                              <>
+                                <td className="py-2.5">
+                                  <input
+                                    type="text"
+                                    value={editingResFields.userName || ''}
+                                    onChange={(e) => setEditingResFields({ ...editingResFields, userName: e.target.value })}
+                                    className={`w-28 px-1.5 py-1 border rounded focus:outline-none text-[11px] ${
+                                      isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    }`}
+                                  />
+                                </td>
+                                <td className="py-2.5 font-mono">
+                                  <div className="flex items-center gap-1">
+                                    <span className="opacity-60 text-[10px]">T-</span>
+                                    <input
+                                      type="number"
+                                      value={editingResFields.tableNumber || ''}
+                                      onChange={(e) => setEditingResFields({ ...editingResFields, tableNumber: parseInt(e.target.value) })}
+                                      className={`w-10 px-1 py-0.5 border rounded focus:outline-none text-[10px] ${
+                                        isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                      }`}
+                                    />
+                                    <span className="opacity-60 text-[10px]">G-</span>
+                                    <input
+                                      type="number"
+                                      value={editingResFields.guestsCount || ''}
+                                      onChange={(e) => setEditingResFields({ ...editingResFields, guestsCount: parseInt(e.target.value) })}
+                                      className={`w-10 px-1 py-0.5 border rounded focus:outline-none text-[10px] ${
+                                        isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                      }`}
+                                    />
+                                  </div>
+                                </td>
+                                <td className="py-2.5">
+                                  <div className="flex gap-1">
+                                    <input
+                                      type="date"
+                                      value={editingResFields.date || ''}
+                                      onChange={(e) => setEditingResFields({ ...editingResFields, date: e.target.value })}
+                                      className={`w-24 px-1.5 py-1 border rounded focus:outline-none text-[10px] ${
+                                        isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                      }`}
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="7:00 PM"
+                                      value={editingResFields.time || ''}
+                                      onChange={(e) => setEditingResFields({ ...editingResFields, time: e.target.value })}
+                                      className={`w-16 px-1.5 py-1 border rounded focus:outline-none text-[10px] ${
+                                        isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                      }`}
+                                    />
+                                  </div>
+                                </td>
+                                <td className="py-2.5">
+                                  <select
+                                    value={editingResFields.status || 'pending'}
+                                    onChange={(e) => setEditingResFields({ ...editingResFields, status: e.target.value as Reservation['status'] })}
+                                    className={`px-1 py-1 border rounded focus:outline-none text-[10px] ${
+                                      isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    }`}
+                                  >
+                                    <option value="pending" className="text-black">pending</option>
+                                    <option value="confirmed" className="text-black">confirmed</option>
+                                    <option value="cancelled" className="text-black">cancelled</option>
+                                  </select>
+                                </td>
+                                <td className="py-2.5 text-right space-x-1">
+                                  <button
+                                    onClick={() => handleSaveReservationEdit(res.id)}
+                                    className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded transition-all cursor-pointer inline-flex items-center"
+                                    title="Save reservation"
+                                  >
+                                    <Check size={11} />
+                                  </button>
+                                  <button
+                                    onClick={() => setEditingResId(null)}
+                                    className="p-1.5 bg-slate-500 hover:bg-slate-600 text-white rounded transition-all cursor-pointer inline-flex items-center"
+                                    title="Cancel"
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="py-2.5 font-semibold">{res.userName}</td>
+                                <td className="py-2.5 font-mono">T-{res.tableNumber} • {res.guestsCount} Guests</td>
+                                <td className="py-2.5 opacity-85">{res.date} • {res.time}</td>
+                                <td className="py-2.5">
+                                  <span className={`px-2 py-0.5 rounded text-[9px] font-mono capitalize ${
+                                    res.status === 'confirmed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-500'
+                                  }`}>
+                                    {res.status}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 text-right space-x-1 inline-flex items-center mt-1">
+                                  <button
+                                    onClick={() => handleStartEditRes(res)}
+                                    className="p-1 bg-gold-500/10 hover:bg-gold-500/20 text-gold-400 rounded transition-all cursor-pointer inline-flex items-center"
+                                    title="Edit Reservation details"
+                                  >
+                                    <Pencil size={11} />
+                                  </button>
+                                  {res.status === 'pending' && (
+                                    <button
+                                      onClick={() => handleUpdateReservationStatus(res.id, 'confirmed')}
+                                      className="p-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded transition-all cursor-pointer inline-flex items-center"
+                                      title="Approve Placement"
+                                    >
+                                      <Check size={11} />
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => handleUpdateReservationStatus(res.id, 'cancelled')}
+                                    className="p-1 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded transition-all cursor-pointer inline-flex items-center"
+                                    title="Cancel reservation"
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </td>
+                              </>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Order Management Registry and action updates */}
+                <div className={`p-6 rounded-2xl border ${isDark ? 'bg-royal-card border-white/5' : 'bg-white border-slate-200 shadow-md'}`}>
+                  <h3 className="font-serif text-lg font-semibold tracking-wide mb-4">Order Management Registry</h3>
+                  <div className="overflow-x-auto max-h-72">
+                    <table className="w-full text-xs text-left">
+                      <thead>
+                        <tr className="border-b border-white/5 opacity-60">
+                          <th className="pb-2">Order ID</th>
+                          <th className="pb-2">Table</th>
+                          <th className="pb-2">Items</th>
+                          <th className="pb-2">Total</th>
+                          <th className="pb-2">Status</th>
+                          <th className="pb-2">Payment</th>
+                          <th className="pb-2 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {orders.map((order) => (
+                          <tr key={order.id} className="hover:bg-white/5">
+                            {editingOrderId === order.id ? (
+                              <>
+                                <td className="py-2.5 font-mono font-bold text-gold-500">{order.id}</td>
+                                <td className="py-2.5">
+                                  <input
+                                    type="number"
+                                    value={editingOrderFields.tableNumber || ''}
+                                    onChange={(e) => setEditingOrderFields({ ...editingOrderFields, tableNumber: parseInt(e.target.value) })}
+                                    className={`w-14 px-1.5 py-1 border rounded focus:outline-none text-xs ${
+                                      isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    }`}
+                                  />
+                                </td>
+                                <td className="py-2.5 max-w-[120px] truncate">
+                                  <input
+                                    type="text"
+                                    value={editingOrderFields.notes || ''}
+                                    placeholder="Order notes/adjustments"
+                                    onChange={(e) => setEditingOrderFields({ ...editingOrderFields, notes: e.target.value })}
+                                    className={`w-full px-1.5 py-1 border rounded focus:outline-none text-xs ${
+                                      isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    }`}
+                                  />
+                                </td>
+                                <td className="py-2.5 font-bold text-gold-500">
+                                  <input
+                                    type="number"
+                                    value={editingOrderFields.total || ''}
+                                    onChange={(e) => setEditingOrderFields({ ...editingOrderFields, total: parseFloat(e.target.value) })}
+                                    className={`w-16 px-1.5 py-1 border rounded focus:outline-none text-xs ${
+                                      isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    }`}
+                                  />
+                                </td>
+                                <td className="py-2.5">
+                                  <select
+                                    value={editingOrderFields.status || 'pending'}
+                                    onChange={(e) => setEditingOrderFields({ ...editingOrderFields, status: e.target.value as Order['status'] })}
+                                    className={`px-1 py-1 border rounded focus:outline-none text-[10px] ${
+                                      isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    }`}
+                                  >
+                                    <option value="pending" className="text-black">pending</option>
+                                    <option value="cooking" className="text-black">cooking</option>
+                                    <option value="ready" className="text-black">ready</option>
+                                    <option value="delivered" className="text-black">delivered</option>
+                                    <option value="cancelled" className="text-black">cancelled</option>
+                                  </select>
+                                </td>
+                                <td className="py-2.5">
+                                  <select
+                                    value={editingOrderFields.paymentStatus || 'pending'}
+                                    onChange={(e) => setEditingOrderFields({ ...editingOrderFields, paymentStatus: e.target.value as Order['paymentStatus'] })}
+                                    className={`px-1 py-1 border rounded focus:outline-none text-[10px] ${
+                                      isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    }`}
+                                  >
+                                    <option value="pending" className="text-black">pending</option>
+                                    <option value="paid" className="text-black">paid</option>
+                                    <option value="refunded" className="text-black">refunded</option>
+                                  </select>
+                                </td>
+                                <td className="py-2.5 text-right space-x-1">
+                                  <button
+                                    onClick={() => handleSaveOrderEdit(order.id)}
+                                    className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded transition-all cursor-pointer inline-flex items-center"
+                                    title="Save order details"
+                                  >
+                                    <Check size={11} />
+                                  </button>
+                                  <button
+                                    onClick={() => setEditingOrderId(null)}
+                                    className="p-1.5 bg-slate-500 hover:bg-slate-600 text-white rounded transition-all cursor-pointer inline-flex items-center"
+                                    title="Cancel"
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="py-2.5 font-mono font-bold text-gold-500">{order.id}</td>
+                                <td className="py-2.5 font-mono">T-{order.tableNumber || 'N/A'}</td>
+                                <td className="py-2.5 max-w-[120px] truncate" title={order.items.map(it => `${it.quantity}x ${it.name}`).join(', ')}>
+                                  {order.items.map(it => `${it.quantity}x ${it.name}`).join(', ')}
+                                </td>
+                                <td className="py-2.5 font-bold text-gold-500">{order.total} ETB</td>
+                                <td className="py-2.5">
+                                  <span className={`px-2 py-0.5 rounded text-[9px] font-mono capitalize ${
+                                    order.status === 'delivered' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-500'
+                                  }`}>
+                                    {order.status}
+                                  </span>
+                                </td>
+                                <td className="py-2.5">
+                                  <span className={`px-2 py-0.5 rounded text-[9px] font-mono capitalize ${
+                                    order.paymentStatus === 'paid' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'
+                                  }`}>
+                                    {order.paymentStatus}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 text-right space-x-1">
+                                  <button
+                                    onClick={() => handleStartEditOrder(order)}
+                                    className="p-1 bg-gold-500/10 hover:bg-gold-500/20 text-gold-400 rounded transition-all cursor-pointer inline-flex items-center"
+                                    title="Edit Order details"
+                                  >
+                                    <Pencil size={11} />
+                                  </button>
+                                </td>
+                              </>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -781,6 +1195,47 @@ export default function DashboardLayout({ user, onLogout, menuItems, onRefreshMe
                           <span className="font-mono font-bold">T-{table.number}</span>
                           <span className="font-semibold text-[10px] capitalize font-mono">{table.status}</span>
                         </div>
+
+                        {editingTableNumber === table.number ? (
+                          <div className="flex items-center gap-1 text-[10px]">
+                            <span className="opacity-70">Cap:</span>
+                            <input
+                              type="number"
+                              value={editingTableCapacity}
+                              onChange={(e) => setEditingTableCapacity(parseInt(e.target.value))}
+                              className={`w-12 px-1 py-0.5 border rounded focus:outline-none text-[10px] ${
+                                isDark ? 'bg-black/40 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                              }`}
+                            />
+                            <button
+                              onClick={() => handleSaveTableCapacity(table.number)}
+                              className="p-1 text-emerald-400 hover:bg-emerald-500/10 rounded cursor-pointer inline-flex items-center"
+                              title="Save Table Capacity"
+                            >
+                              <Check size={10} />
+                            </button>
+                            <button
+                              onClick={() => setEditingTableNumber(null)}
+                              className="p-1 text-red-400 hover:bg-red-500/10 rounded cursor-pointer inline-flex items-center"
+                              title="Cancel"
+                            >
+                              <X size={10} />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex justify-between items-center text-[10px] opacity-80">
+                            <span>Capacity: {table.capacity} guests</span>
+                            {user.role === 'admin' && (
+                              <button
+                                onClick={() => handleStartEditTable(table)}
+                                className="p-1 text-gold-500 hover:bg-gold-500/10 rounded cursor-pointer inline-flex items-center"
+                                title="Edit capacity"
+                              >
+                                <Pencil size={10} />
+                              </button>
+                            )}
+                          </div>
+                        )}
 
                         {/* Status updates buttons */}
                         <div className="grid grid-cols-2 gap-1.5 text-[9px] font-semibold">

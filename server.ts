@@ -3,26 +3,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import express from 'express';
 import path from 'path';
+import express from 'express';
 import { createServer as createViteServer } from 'vite';
-import { apiRouter } from './server/api';
+import { initDb } from './server/db';
+import { app } from './server/app';
 
 async function startServer() {
-  const app = express();
   const PORT = 3000;
 
-  // JSON and URL-encoded body parsers for robust API payload transmission
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
-
-  // Register modern REST endpoints
-  app.use('/api', apiRouter);
-
-  // Health probe route
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'Aurelia Engine Online', time: new Date().toISOString() });
-  });
+  // Sync / seed Firestore before serving any requests
+  await initDb();
 
   // Setup Vite development middleware OR serve built static assets in production
   if (process.env.NODE_ENV !== 'production') {

@@ -5,7 +5,26 @@
 
 import fs from 'fs';
 import path from 'path';
+import { initializeApp } from 'firebase/app';
+import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { MenuItem, Order, Reservation, DiningTable, Review, Coupon, AuditLog, User } from '../src/types';
+
+// Load Firebase configuration
+const CONFIG_PATH = path.join(process.cwd(), 'firebase-applet-config.json');
+let firestoreDb: any = null;
+
+if (fs.existsSync(CONFIG_PATH)) {
+  try {
+    const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
+    const app = initializeApp(config);
+    firestoreDb = getFirestore(app, config.firestoreDatabaseId);
+    console.log('🔥 Server-side Firebase Firestore initialized successfully!');
+  } catch (err) {
+    console.error('❌ Failed to initialize Firebase Firestore:', err);
+  }
+} else {
+  console.warn('⚠️ firebase-applet-config.json not found. Operating in local-only mode.');
+}
 
 const DATA_DIR = path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -235,7 +254,8 @@ function initializeDb(): DatabaseSchema {
         role: 'admin',
         isVerified: true,
         avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=150',
-        joinedAt: new Date().toISOString()
+        joinedAt: new Date().toISOString(),
+        password: 'Raman123'
       },
       {
         id: 'usr-chef',
@@ -244,7 +264,8 @@ function initializeDb(): DatabaseSchema {
         role: 'chef',
         isVerified: true,
         avatar: 'https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&q=80&w=150',
-        joinedAt: new Date().toISOString()
+        joinedAt: new Date().toISOString(),
+        password: 'Raman123'
       },
       {
         id: 'usr-waiter',
@@ -253,7 +274,8 @@ function initializeDb(): DatabaseSchema {
         role: 'waiter',
         isVerified: true,
         avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150',
-        joinedAt: new Date().toISOString()
+        joinedAt: new Date().toISOString(),
+        password: 'Raman123'
       },
       {
         id: 'usr-owner',
@@ -262,7 +284,8 @@ function initializeDb(): DatabaseSchema {
         role: 'owner',
         isVerified: true,
         avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=150',
-        joinedAt: new Date().toISOString()
+        joinedAt: new Date().toISOString(),
+        password: 'Raman123'
       }
     ],
     menuItems: DEFAULT_MENU,
@@ -361,6 +384,85 @@ function saveDb() {
   }
 }
 
+// Helper to push document changes to Firestore in the background
+async function syncDoc(collectionName: string, docId: string, data: any) {
+  if (!firestoreDb) return;
+  try {
+    const docRef = doc(firestoreDb, collectionName, String(docId));
+    await setDoc(docRef, data);
+    console.log(`[Firestore] Synced ${collectionName}/${docId}`);
+  } catch (err) {
+    console.error(`[Firestore] Error syncing ${collectionName}/${docId}:`, err);
+  }
+}
+
+// Helper to remove document from Firestore in the background
+async function removeDoc(collectionName: string, docId: string) {
+  if (!firestoreDb) return;
+  try {
+    const docRef = doc(firestoreDb, collectionName, String(docId));
+    await deleteDoc(docRef);
+    console.log(`[Firestore] Deleted ${collectionName}/${docId}`);
+  } catch (err) {
+    console.error(`[Firestore] Error deleting ${collectionName}/${docId}:`, err);
+  }
+}
+
+// Initialization routine to sync state with Cloud Firestore at boot time
+export async function initDb() {
+  if (!firestoreDb) {
+    console.log('Using local file fallback for database operations.');
+    return;
+  }
+
+  console.log('🔄 Syncing server database cache with Google Cloud Firestore...');
+
+  const collections = [
+    { name: 'users', key: 'id', defaults: dbCache.users },
+    { name: 'menuItems', key: 'id', defaults: dbCache.menuItems },
+    { name: 'orders', key: 'id', defaults: dbCache.orders },
+    { name: 'reservations', key: 'id', defaults: dbCache.reservations },
+    { name: 'tables', key: 'number', defaults: dbCache.tables, isNumKey: true },
+    { name: 'reviews', key: 'id', defaults: dbCache.reviews },
+    { name: 'coupons', key: 'code', defaults: dbCache.coupons },
+    { name: 'auditLogs', key: 'id', defaults: dbCache.auditLogs }
+  ];
+
+  for (const colInfo of collections) {
+    try {
+      const colRef = collection(firestoreDb, colInfo.name);
+      const snapshot = await getDocs(colRef);
+      
+      if (snapshot.empty) {
+        console.log(`🌱 Seeding Firestore collection "${colInfo.name}" with initial mock records...`);
+        const batch = writeBatch(firestoreDb);
+        for (const item of colInfo.defaults) {
+          const docId = String(colInfo.isNumKey ? item[colInfo.key] : item[colInfo.key]);
+          const docRef = doc(firestoreDb, colInfo.name, docId);
+          batch.set(docRef, item);
+        }
+        await batch.commit();
+        console.log(`✅ Seeding "${colInfo.name}" completed successfully.`);
+      } else {
+        const items: any[] = [];
+        snapshot.forEach(docSnapshot => {
+          items.push(docSnapshot.data());
+        });
+        
+        // Populate local cache
+        (dbCache as any)[colInfo.name] = items;
+        console.log(`📈 Synced ${items.length} records for "${colInfo.name}" from Firestore.`);
+      }
+    } catch (err) {
+      console.error(`❌ Failed to synchronize Firestore collection "${colInfo.name}":`, err);
+    }
+  }
+
+  // Write merged cache back to local file
+  saveDb();
+  console.log('🎉 Firestore sync completed. Database state is unified.');
+}
+
 export const db = {
   get: () => dbCache,
   
@@ -376,6 +478,7 @@ export const db = {
       };
       dbCache.users.push(newUser);
       saveDb();
+      syncDoc('users', newUser.id, newUser);
       return newUser;
     },
     update: (id: string, updates: Partial<User>) => {
@@ -383,6 +486,7 @@ export const db = {
       if (idx !== -1) {
         dbCache.users[idx] = { ...dbCache.users[idx], ...updates };
         saveDb();
+        syncDoc('users', id, dbCache.users[idx]);
         return dbCache.users[idx];
       }
       return null;
@@ -401,6 +505,7 @@ export const db = {
       };
       dbCache.menuItems.push(newItem);
       saveDb();
+      syncDoc('menuItems', newItem.id, newItem);
       return newItem;
     },
     update: (id: string, updates: Partial<MenuItem>) => {
@@ -408,6 +513,7 @@ export const db = {
       if (idx !== -1) {
         dbCache.menuItems[idx] = { ...dbCache.menuItems[idx], ...updates };
         saveDb();
+        syncDoc('menuItems', id, dbCache.menuItems[idx]);
         return dbCache.menuItems[idx];
       }
       return null;
@@ -415,6 +521,7 @@ export const db = {
     delete: (id: string) => {
       dbCache.menuItems = dbCache.menuItems.filter(m => m.id !== id);
       saveDb();
+      removeDoc('menuItems', id);
       return true;
     }
   },
@@ -430,6 +537,7 @@ export const db = {
       };
       dbCache.orders.push(newOrder);
       saveDb();
+      syncDoc('orders', newOrder.id, newOrder);
       return newOrder;
     },
     updateStatus: (id: string, status: Order['status'], paymentStatus?: Order['paymentStatus']) => {
@@ -440,6 +548,17 @@ export const db = {
           dbCache.orders[idx].paymentStatus = paymentStatus;
         }
         saveDb();
+        syncDoc('orders', id, dbCache.orders[idx]);
+        return dbCache.orders[idx];
+      }
+      return null;
+    },
+    update: (id: string, updates: Partial<Order>) => {
+      const idx = dbCache.orders.findIndex(o => o.id === id);
+      if (idx !== -1) {
+        dbCache.orders[idx] = { ...dbCache.orders[idx], ...updates };
+        saveDb();
+        syncDoc('orders', id, dbCache.orders[idx]);
         return dbCache.orders[idx];
       }
       return null;
@@ -457,6 +576,7 @@ export const db = {
       };
       dbCache.reservations.push(newReservation);
       saveDb();
+      syncDoc('reservations', newReservation.id, newReservation);
       return newReservation;
     },
     updateStatus: (id: string, status: Reservation['status']) => {
@@ -464,6 +584,17 @@ export const db = {
       if (idx !== -1) {
         dbCache.reservations[idx].status = status;
         saveDb();
+        syncDoc('reservations', id, dbCache.reservations[idx]);
+        return dbCache.reservations[idx];
+      }
+      return null;
+    },
+    update: (id: string, updates: Partial<Reservation>) => {
+      const idx = dbCache.reservations.findIndex(r => r.id === id);
+      if (idx !== -1) {
+        dbCache.reservations[idx] = { ...dbCache.reservations[idx], ...updates };
+        saveDb();
+        syncDoc('reservations', id, dbCache.reservations[idx]);
         return dbCache.reservations[idx];
       }
       return null;
@@ -479,6 +610,17 @@ export const db = {
         dbCache.tables[idx].currentOrderId = currentOrderId;
         dbCache.tables[idx].waiterName = waiterName;
         saveDb();
+        syncDoc('tables', String(tableNumber), dbCache.tables[idx]);
+        return dbCache.tables[idx];
+      }
+      return null;
+    },
+    update: (tableNumber: number, updates: Partial<DiningTable>) => {
+      const idx = dbCache.tables.findIndex(t => t.number === tableNumber);
+      if (idx !== -1) {
+        dbCache.tables[idx] = { ...dbCache.tables[idx], ...updates };
+        saveDb();
+        syncDoc('tables', String(tableNumber), dbCache.tables[idx]);
         return dbCache.tables[idx];
       }
       return null;
@@ -502,10 +644,12 @@ export const db = {
           const totalRating = item.rating * item.reviewsCount + review.rating;
           item.reviewsCount += 1;
           item.rating = parseFloat((totalRating / item.reviewsCount).toFixed(1));
+          syncDoc('menuItems', item.id, item);
         }
       }
       
       saveDb();
+      syncDoc('reviews', newReview.id, newReview);
       return newReview;
     }
   },
@@ -524,11 +668,17 @@ export const db = {
         timestamp: new Date().toISOString()
       };
       dbCache.auditLogs.unshift(newLog);
-      // Limit logs size to prevent file bloat
+      
+      // Keep background cleanup limit to avoid memory bloat
       if (dbCache.auditLogs.length > 200) {
-        dbCache.auditLogs = dbCache.auditLogs.slice(0, 200);
+        const removed = dbCache.auditLogs.pop();
+        if (removed) {
+          removeDoc('auditLogs', removed.id);
+        }
       }
+      
       saveDb();
+      syncDoc('auditLogs', newLog.id, newLog);
       return newLog;
     }
   }

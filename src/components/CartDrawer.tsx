@@ -410,7 +410,7 @@ export default function CartDrawer({
                   onClick={onOpenAuth}
                   className="w-full py-3.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold rounded-xl text-sm transition-all cursor-pointer text-center block"
                 >
-                  Authenticate to Dispatch Orders
+                  Sign In to Dispatch Orders
                 </button>
               ) : (
                 <button
@@ -423,7 +423,7 @@ export default function CartDrawer({
                   ) : (
                     <>
                       <Sparkles size={16} />
-                      <span>Authenticate Order & Checkout</span>
+                      <span>Confirm Order & Checkout</span>
                     </>
                   )}
                 </button>

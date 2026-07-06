@@ -33,18 +33,19 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, theme }: Aut
     setSuccessMsg('');
 
     try {
-      const endpoint = isLogin ? '/api/auth/login' : '/api/auth/login'; // both route through our auto-register/login helper
+      const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
+      const payload = isLogin ? { email, password } : { email, password, name };
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name })
+        body: JSON.stringify(payload)
       });
 
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Authentication failed');
 
       if (!isLogin) {
-        setSuccessMsg('Account created! Email verification link sent to ' + email);
+        setSuccessMsg('Account created successfully!');
         setTimeout(() => {
           onAuthSuccess(data.user, data.token);
           onClose();
@@ -55,27 +56,6 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, theme }: Aut
       }
     } catch (err: any) {
       setError(err.message || 'An error occurred.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickLogin = async (roleEmail: string) => {
-    setLoading(true);
-    setError('');
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: roleEmail, password: 'password123' })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-
-      onAuthSuccess(data.user, data.token);
-      onClose();
-    } catch (err: any) {
-      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -230,7 +210,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, theme }: Aut
               ) : (
                 <>
                   <Key size={16} />
-                  <span>{isLogin ? 'Unlock Account' : 'Verify & Join'}</span>
+                  <span>{isLogin ? 'Sign In' : 'Sign Up'}</span>
                 </>
               )}
             </button>
@@ -246,69 +226,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, theme }: Aut
               }}
               className="text-xs font-medium text-gold-500 hover:text-gold-400 transition-colors"
             >
-              {isLogin ? 'Create an elegant new account' : 'Already have access? Log in'}
-            </button>
-          </div>
-
-          {/* Quick Demo Credentials Header */}
-          <div className="relative my-8">
-            <div className="absolute inset-0 flex items-center">
-              <div className={`w-full border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`} />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className={`px-2 px-3 rounded-full border text-xs font-semibold tracking-wider flex items-center gap-1 ${
-                isDark ? 'bg-royal-card border-white/10 text-gold-400' : 'bg-white border-slate-200 text-gold-600'
-              }`}>
-                <ShieldCheck size={12} /> Instant Luxury Role Demo Access
-              </span>
-            </div>
-          </div>
-
-          {/* Quick Demo Roles Buttons */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => handleQuickLogin('admin@aurelia.com')}
-              className={`py-2 px-3 rounded-lg text-xs font-medium border text-left transition-all hover:scale-[1.02] cursor-pointer ${
-                isDark 
-                  ? 'bg-slate-900/60 border-white/5 hover:border-gold-500/40 text-slate-300' 
-                  : 'bg-slate-50 border-slate-200 hover:border-gold-500/40 text-slate-700 shadow-sm'
-              }`}
-            >
-              💼 <span className="font-bold text-gold-500">Admin</span> Panel
-              <span className="block text-[10px] opacity-60">Alexander Sterling</span>
-            </button>
-            <button
-              onClick={() => handleQuickLogin('chef@aurelia.com')}
-              className={`py-2 px-3 rounded-lg text-xs font-medium border text-left transition-all hover:scale-[1.02] cursor-pointer ${
-                isDark 
-                  ? 'bg-slate-900/60 border-white/5 hover:border-gold-500/40 text-slate-300' 
-                  : 'bg-slate-50 border-slate-200 hover:border-gold-500/40 text-slate-700 shadow-sm'
-              }`}
-            >
-              👨‍🍳 <span className="font-bold text-gold-500">Chef</span> Kitchen
-              <span className="block text-[10px] opacity-60">Chef Michel Roux</span>
-            </button>
-            <button
-              onClick={() => handleQuickLogin('waiter@aurelia.com')}
-              className={`py-2 px-3 rounded-lg text-xs font-medium border text-left transition-all hover:scale-[1.02] cursor-pointer ${
-                isDark 
-                  ? 'bg-slate-900/60 border-white/5 hover:border-gold-500/40 text-slate-300' 
-                  : 'bg-slate-50 border-slate-200 hover:border-gold-500/40 text-slate-700 shadow-sm'
-              }`}
-            >
-              🤵 <span className="font-bold text-gold-500">Waiter</span> Service
-              <span className="block text-[10px] opacity-60">Jean-Luc Belmont</span>
-            </button>
-            <button
-              onClick={() => handleQuickLogin('owner@aurelia.com')}
-              className={`py-2 px-3 rounded-lg text-xs font-medium border text-left transition-all hover:scale-[1.02] cursor-pointer ${
-                isDark 
-                  ? 'bg-slate-900/60 border-white/5 hover:border-gold-500/40 text-slate-300' 
-                  : 'bg-slate-50 border-slate-200 hover:border-gold-500/40 text-slate-700 shadow-sm'
-              }`}
-            >
-              👑 <span className="font-bold text-gold-500">Owner</span> Analytics
-              <span className="block text-[10px] opacity-60">Charles D’Avenant</span>
+              {isLogin ? 'Create an elegant new account' : 'Already have access? Sign In'}
             </button>
           </div>
         </div>

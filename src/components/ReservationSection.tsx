@@ -294,7 +294,7 @@ export default function ReservationSection({ user, onOpenAuth, onAddReservation,
                     onClick={onOpenAuth}
                     className="w-full py-4 mt-4 bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl font-semibold transition-all cursor-pointer text-center text-white"
                   >
-                    Authenticate to Reserve Table
+                    Sign In to Reserve Table
                   </button>
                 ) : (
                   <button

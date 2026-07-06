@@ -61,11 +61,14 @@ export default function Navbar({
         {/* Logo Icon & Branding */}
         <button
           onClick={() => handleNavClick('home')}
-          className="flex items-center gap-2 cursor-pointer group text-left select-none"
+          className="flex items-center gap-2.5 cursor-pointer group text-left select-none"
         >
-          <div className="w-8 h-8 rounded bg-gradient-to-tr from-gold-600 to-gold-500 shadow-[0_0_15px_rgba(184,134,11,0.4)] flex items-center justify-center text-[#120B07] text-xs font-bold">
-            R
-          </div>
+          <img
+            src="/src/assets/images/raman_cafe_logo_1783175745361.jpg"
+            alt="Raman Cafe Logo"
+            referrerPolicy="no-referrer"
+            className="w-9 h-9 rounded-full border border-gold-500/30 object-cover shadow-[0_0_15px_rgba(184,134,11,0.3)] transition-transform duration-300 group-hover:scale-105"
+          />
           <div>
             <span className="font-serif text-lg font-bold tracking-wide block leading-none">Raman</span>
             <span className="text-[8px] text-gold-500 uppercase tracking-widest font-semibold block mt-0.5">Cafe & Lounge</span>
@@ -144,7 +147,7 @@ export default function Navbar({
               onClick={onOpenAuth}
               className="px-4 py-2 bg-gradient-to-r from-gold-600 to-gold-500 hover:from-gold-500 text-white text-xs font-semibold rounded-full shadow-md shadow-gold-500/10 cursor-pointer"
             >
-              Authenticate
+              Sign In
             </button>
           )}
 
