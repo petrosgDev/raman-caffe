@@ -266,8 +266,12 @@ const DEFAULT_REVIEWS: Review[] = [
 ];
 
 function initializeDb(): DatabaseSchema {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+  } catch (err) {
+    console.warn('⚠️ Cannot create local DATA_DIR, proceeding in-memory fallback:', err);
   }
 
   if (fs.existsSync(DB_FILE)) {
@@ -404,7 +408,11 @@ function initializeDb(): DatabaseSchema {
     ]
   };
 
-  fs.writeFileSync(DB_FILE, JSON.stringify(initialData, null, 2), 'utf-8');
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(initialData, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('⚠️ Cannot write initial DB_FILE, running with in-memory state:', err);
+  }
   return initialData;
 }
 
