@@ -12,10 +12,44 @@ import { MenuItem, Order, Reservation, DiningTable, Review, Coupon, AuditLog, Us
 // Load Firebase configuration
 const CONFIG_PATH = path.join(process.cwd(), 'firebase-applet-config.json');
 let firestoreDb: any = null;
+let config: any = null;
 
-if (fs.existsSync(CONFIG_PATH)) {
+// 1. Try to load from environment variable FIREBASE_CONFIG (JSON string)
+if (process.env.FIREBASE_CONFIG) {
   try {
-    const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
+    config = JSON.parse(process.env.FIREBASE_CONFIG);
+    console.log('🔥 Loading Firebase config from FIREBASE_CONFIG environment variable...');
+  } catch (err) {
+    console.error('❌ Failed to parse FIREBASE_CONFIG environment variable:', err);
+  }
+}
+
+// 2. Try to load from individual environment variables
+if (!config && process.env.FIREBASE_API_KEY) {
+  config = {
+    projectId: process.env.FIREBASE_PROJECT_ID,
+    appId: process.env.FIREBASE_APP_ID,
+    apiKey: process.env.FIREBASE_API_KEY,
+    authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+    firestoreDatabaseId: process.env.FIREBASE_FIRESTORE_DATABASE_ID,
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
+    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
+  };
+  console.log('🔥 Loading Firebase config from individual environment variables...');
+}
+
+// 3. Fallback to local file
+if (!config && fs.existsSync(CONFIG_PATH)) {
+  try {
+    config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
+    console.log('🔥 Loading Firebase config from local firebase-applet-config.json...');
+  } catch (err) {
+    console.error('❌ Failed to parse local firebase-applet-config.json:', err);
+  }
+}
+
+if (config) {
+  try {
     const app = initializeApp(config);
     firestoreDb = getFirestore(app, config.firestoreDatabaseId);
     console.log('🔥 Server-side Firebase Firestore initialized successfully!');
@@ -23,7 +57,7 @@ if (fs.existsSync(CONFIG_PATH)) {
     console.error('❌ Failed to initialize Firebase Firestore:', err);
   }
 } else {
-  console.warn('⚠️ firebase-applet-config.json not found. Operating in local-only mode.');
+  console.warn('⚠️ No Firebase configuration found (no environment variables or firebase-applet-config.json). Operating in local-only mode.');
 }
 
 const DATA_DIR = path.join(process.cwd(), '.data');
