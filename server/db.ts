@@ -6,7 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import { initializeApp } from 'firebase/app';
-import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { initializeFirestore, collection, doc, getDocs, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { MenuItem, Order, Reservation, DiningTable, Review, Coupon, AuditLog, User } from '../src/types';
 
 // Load Firebase configuration
@@ -49,10 +49,19 @@ if (!config && fs.existsSync(CONFIG_PATH)) {
 }
 
 if (config) {
+  // Sanitize config strings to remove any accidental leading/trailing whitespace, newlines, carriage returns, or tabs
+  for (const key of Object.keys(config)) {
+    if (typeof config[key] === 'string') {
+      config[key] = config[key].trim().replace(/[\r\n\t ]/g, '');
+    }
+  }
+
   try {
     const app = initializeApp(config);
-    firestoreDb = getFirestore(app, config.firestoreDatabaseId);
-    console.log('🔥 Server-side Firebase Firestore initialized successfully!');
+    firestoreDb = initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+    }, config.firestoreDatabaseId);
+    console.log('🔥 Server-side Firebase Firestore initialized successfully with Long-Polling enabled and sanitized config!');
   } catch (err) {
     console.error('❌ Failed to initialize Firebase Firestore:', err);
   }
@@ -450,6 +459,24 @@ async function removeDoc(collectionName: string, docId: string) {
   }
 }
 
+// Helper to query Firestore with a safety timeout so it never blocks startup
+function getDocsWithTimeout(colRef: any, ms = 2000): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const timeoutId = setTimeout(() => {
+      reject(new Error(`Operation timed out after ${ms}ms`));
+    }, ms);
+    getDocs(colRef)
+      .then((snapshot) => {
+        clearTimeout(timeoutId);
+        resolve(snapshot);
+      })
+      .catch((err) => {
+        clearTimeout(timeoutId);
+        reject(err);
+      });
+  });
+}
+
 // Initialization routine to sync state with Cloud Firestore at boot time
 export async function initDb() {
   if (!firestoreDb) {
@@ -474,7 +501,7 @@ export async function initDb() {
     collections.map(async (colInfo) => {
       try {
         const colRef = collection(firestoreDb, colInfo.name);
-        const snapshot = await getDocs(colRef);
+        const snapshot = await getDocsWithTimeout(colRef, 2000);
         
         if (snapshot.empty) {
           console.log(`🌱 Seeding Firestore collection "${colInfo.name}" with initial mock records...`);

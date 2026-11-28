@@ -23,14 +23,11 @@ function ensureDb() {
   return initPromise;
 }
 
-app.use(async (req, res, next) => {
-  try {
-    await ensureDb();
-    next();
-  } catch (err) {
-    console.error('Error in database initialization middleware:', err);
-    res.status(500).json({ error: 'Database initialization failed' });
-  }
+app.use((req, res, next) => {
+  ensureDb().catch(err => {
+    console.error('Error in database background sync:', err);
+  });
+  next();
 });
 
 // Register modern REST endpoints AFTER the database initialization middleware

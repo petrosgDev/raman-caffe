@@ -12,8 +12,10 @@ import { app } from './server/app';
 async function startServer() {
   const PORT = 3000;
 
-  // Sync / seed Firestore before serving any requests
-  await initDb();
+  // Sync / seed Firestore in the background so it never blocks server startup or locks up Vite
+  initDb().catch(err => {
+    console.error('❌ Failed to synchronize with Google Cloud Firestore:', err);
+  });
 
   // Setup Vite development middleware OR serve built static assets in production
   if (process.env.NODE_ENV !== 'production') {
